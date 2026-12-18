@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Essor Conception : audit, conseil et formation en prévention incendie pour collectivités et entreprises en Occitanie. SSIAP 3, formateur de formateurs." />
+  <meta name="description" content="Essor Conception : audit, conseil et formation en prévention incendie pour collectivités et entreprises en Occitanie. SST, formation de formateur SST et MAC formateur SST. SSIAP 3, formateur de formateurs." />
   <link rel="canonical" href="https://www.essor-conception.com/" />
   <title>Essor Conception – Prévention Incendie & Formation</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -167,6 +167,7 @@
           <h3 class="target-block-title">Entreprises</h3>
           <ul>
             <li>Formations SST, sensibilisations au secourisme</li>
+            <li>Formation de formateur SST et MAC formateur SST</li>
             <li>Incendie sur feu réel, réalité virtuelle, réalité augmentée</li>
             <li>Préparation commissions de sécurité</li>
             <li>Conseils équipement et analyse de devis</li>
@@ -193,11 +194,38 @@
         </div>
         <div class="formations-grid">
           <div class="card"><span class="emoji">🔥</span><h3>Incendie</h3><p>Extincteurs sur feux réels ou Réalité Virtuelle (VR) pour vous mettre en situation dans vos locaux.</p></div>
-          <div class="card"><span class="emoji">⛑️</span><h3>Secours</h3><p>SST (Sauveteur Secouriste du Travail), Gestes qui sauvent.</p></div>
+          <div class="card"><span class="emoji">⛑️</span><h3>Secours</h3><p>SST (Sauveteur Secouriste du Travail), gestes qui sauvent. Formation de formateur SST et MAC formateur SST.</p></div>
           <div class="card"><span class="emoji">🚨</span><h3>Risques Spéciaux</h3><p>Menace Attentats, Catastrophes Naturelles.</p></div>
           <div class="card"><span class="emoji">🧠</span><h3>Pédagogie Ludique</h3><p>Escape Games sécurité, Formations pour les écoles et associations.</p></div>
-          <div class="card"><span class="emoji">👨‍🏫</span><h3>Formation de Formateurs</h3><p>Transmettre la pédagogie et former les futurs formateurs.</p></div>
+          <div class="card"><span class="emoji">👨‍🏫</span><h3>Formation de Formateurs</h3><p>Formation de formateur SST et MAC formateur SST. Transmettre la pédagogie et former les futurs formateurs.</p></div>
           <div class="card"><span class="emoji">🎯</span><h3>Formations sur-mesure</h3><p>Organisateurs d'événements, élus, exploitants agricoles...</p></div>
+        </div>
+
+        <div class="formateur-sst" id="formateur-sst">
+          <h3 class="formateur-sst-title">Formateur SST</h3>
+          <p class="formateur-sst-intro">Nous proposons aussi la formation de formateur SST et le MAC formateur SST. Le formateur SST assure la formation initiale, le maintien et l’actualisation des compétences, ainsi que le suivi des sauveteurs secouristes du travail.</p>
+          <div class="formateur-sst-grid">
+            <article class="formateur-sst-card">
+              <h4>Formation de formateur SST</h4>
+              <p>Pour les sauveteurs secouristes du travail qui souhaitent former à leur tour, en entreprise ou au sein d’un organisme de formation.</p>
+              <ul>
+                <li><strong>Durée :</strong> 56 heures en présentiel, sur deux semaines non consécutives.</li>
+                <li><strong>Prérequis :</strong> certificat SST en cours de validité, et autoformation INRS « Acquérir des bases en prévention des risques professionnels » ou formation équivalente en caisse régionale.</li>
+                <li><strong>Certification :</strong> certificat de formateur SST, valable trois ans.</li>
+              </ul>
+            </article>
+            <article class="formateur-sst-card">
+              <h4>MAC formateur SST</h4>
+              <p>Le maintien et actualisation des compétences permet de prolonger le certificat de formateur SST et de continuer à exercer.</p>
+              <ul>
+                <li><strong>Durée :</strong> 21 heures en présentiel.</li>
+                <li><strong>Public :</strong> formateurs SST titulaires du certificat de formateur SST.</li>
+                <li><strong>Rythme :</strong> à suivre tous les trois ans, avant l’échéance du certificat.</li>
+              </ul>
+            </article>
+          </div>
+          <p class="formateur-sst-note">Les sessions sont organisées selon le calendrier et les besoins. Contactez-nous pour les prochaines dates et les modalités d’inscription.</p>
+          <button type="button" class="btn formateur-sst-cta" id="formateurSstContact">Être rappelé pour une session</button>
         </div>
       </div>
     </div>
@@ -246,6 +274,7 @@
           <li><a href="#audit">Audit & Conseil</a></li>
           <li><a href="#pillars">Formations Incendie</a></li>
           <li><a href="#pillars">Formations Secours</a></li>
+          <li><a href="#formateur-sst">Formateur SST et MAC</a></li>
           <li><a href="#audit">DUERP & PCS</a></li>
           <li><a href="#pillars">Formation VR</a></li>
         </ul>
@@ -258,7 +287,7 @@
     </div>
     <div class="footer-bottom">
       <p>© <span id="year"></span> Essor Conception. Tous droits réservés.</p>
-      <p>Sapeur-Pompier • SSIAP 3 • Formateur de formateurs</p>
+      <p>Sapeur-Pompier • SSIAP 3 • Formateur de formateurs SST</p>
     </div>
     <div class="footer-legal">
       <p><strong>Mentions légales</strong></p>
@@ -325,6 +354,7 @@
     document.getElementById('contactBtn').onclick = openModal;
     document.getElementById('heroContact').onclick = openModal;
     document.getElementById('ctaContact').onclick = openModal;
+    document.getElementById('formateurSstContact').onclick = openModal;
     document.getElementById('modalClose').onclick = closeModal;
     document.getElementById('contactModal').onclick = function(e) { if (e.target === this) closeModal(); };
     document.getElementById('callbackForm').onsubmit = function(e) {
