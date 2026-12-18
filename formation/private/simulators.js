@@ -20,11 +20,12 @@
     test: ["Vanne d’essai", "On l’ouvre pour vérifier la cloche sans casser une tête. Le manomètre aval baisse, la chambre se remplit, la cloche sonne."],
     drain: ["Vanne de vidange", "Elle vide le poste. On ne la laisse pas ouverte en service."],
     reseau: ["Départ réseau", "La colonne monte vers les têtes. En veille, elle est pleine d’eau sous pression."],
+    tete: ["Tête sprinkler", "La tête est fermée par une ampoule. La chaleur la fait éclater : seule cette tête débite. Le clapet s’ouvre, la chambre se remplit, la cloche sonne."],
   };
 
   function poste() {
     if (!state.poste) {
-      state.poste = { stop: true, test: false, drain: false, gongClosed: false, selected: "stop", flowAt: 0 };
+      state.poste = { stop: true, test: false, drain: false, gongClosed: false, head: null, view: "poste", selected: "stop", flowAt: 0 };
     }
     return state.poste;
   }
@@ -33,8 +34,9 @@
     const amont = 7.2;
     let aval = p.stop ? 6.4 : 0;
     if (p.stop && p.test) aval = 2.1;
+    if (p.stop && p.head) aval = Math.min(aval, 1.8);
     if (p.stop && p.drain) aval = Math.min(aval, 1.2);
-    const flow = p.stop && (p.test || p.drain);
+    const flow = p.stop && (p.test || p.drain || p.head);
     if (flow && !p.flowAt) p.flowAt = Date.now();
     if (!flow) p.flowAt = 0;
     const filled = flow && Date.now() - p.flowAt > 2200;
@@ -67,58 +69,209 @@
       <p class="readout">${bar.toFixed(1)} bar</p>`;
   }
 
-  function valve(open, name) {
+  function pipe(d, wet, flowing) {
     return `
-      <div class="handwheel ${open ? "open" : "shut"}" aria-hidden="true"><span></span></div>
-      <strong>${name}</strong>
-      <em>${open ? "Ouverte" : "Fermée"}</em>`;
+      <path class="pipe-case" d="${d}"/>
+      <path class="pipe ${wet ? "wet" : "dry"} ${flowing ? "flowing" : ""}" d="${d}"/>`;
+  }
+
+  function mark(p, key) {
+    return p.selected === key ? " on" : "";
+  }
+
+  function wheel(cx, cy, open, move, label, stateText, selected, side) {
+    const stateLabel = stateText || (open ? "Ouverte" : "Fermée");
+    const caption = side === "right"
+      ? `<text x="42" y="-4" class="tag">${label}</text><text x="42" y="16" class="sub">${stateLabel}</text>`
+      : side === "above"
+        ? `<text y="-56" text-anchor="middle" class="tag">${label}</text><text y="-40" text-anchor="middle" class="sub">${stateLabel}</text>`
+        : `<text y="46" text-anchor="middle" class="tag">${label}</text><text y="62" text-anchor="middle" class="sub">${stateLabel}</text>`;
+    return `
+      <g class="hit${selected ? " on" : ""}" data-select="${move}" data-move="${move}" transform="translate(${cx} ${cy})">
+        <circle r="36" fill="transparent"/>
+        <circle class="halo" r="30" fill="#f7f1e6" stroke="#6d6254" stroke-width="2"/>
+        <g class="wheel ${open ? "" : "shut"}">
+          <circle r="22" fill="#f3d2d2" stroke="#8e1d1d" stroke-width="5"/>
+          <circle r="7" fill="#8e1d1d"/>
+          <path d="M0 0 V-18 M0 0 L16 10 M0 0 L-16 10" stroke="#8e1d1d" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        ${caption}
+      </g>`;
+  }
+
+  function dial(cx, cy, bar, key, label, selected, place) {
+    const above = place === "above";
+    const rot = needle(bar);
+    const ticks = [0, 4, 8, 12, 16].map((n) => {
+      const a = (-120 + (n / 16) * 240) * Math.PI / 180;
+      const x1 = Math.sin(a) * 40;
+      const y1 = -Math.cos(a) * 40;
+      const x2 = Math.sin(a) * 48;
+      const y2 = -Math.cos(a) * 48;
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#334155" stroke-width="2"/>
+        <text x="${Math.sin(a) * 28}" y="${5 - Math.cos(a) * 28}" text-anchor="middle" class="tick">${n}</text>`;
+    }).join("");
+    return `
+      <g class="hit${selected ? " on" : ""}" data-select="${key}" transform="translate(${cx} ${cy})">
+        <circle class="halo" r="58" fill="#f8f5ef" stroke="#243044" stroke-width="5"/>
+        <circle r="50" fill="#fff" stroke="#94a3b8" stroke-width="1"/>
+        ${ticks}
+        <line class="needle" x1="0" y1="10" x2="0" y2="-34" stroke="#b42318" stroke-width="3" transform="rotate(${rot})"/>
+        <circle r="5" fill="#1c1915"/>
+        <text y="${above ? -78 : 78}" text-anchor="middle" class="tag">${label}</text>
+        <text y="${above ? -62 : 96}" text-anchor="middle" class="sub">${bar.toFixed(1)} bar</text>
+      </g>`;
+  }
+
+  function station(p, pr) {
+    const wet = p.stop;
+    const down = wet && !p.drain;
+    const water = pr.filled ? 86 : pr.flow ? 46 : 8;
+    return `
+      <svg class="station-svg" viewBox="0 0 980 860" role="img" aria-label="Poste de contrôle sous eau">
+        <rect width="980" height="860" fill="#d9e4df"/>
+        <rect x="16" y="16" width="948" height="828" rx="12" fill="#eef3ef" stroke="#b7c4bc"/>
+        <text x="36" y="46" class="tag">Poste sous eau · l’eau monte de l’arrivée vers les têtes</text>
+        ${pipe("M78 790 H340", true, false)}
+        ${pipe("M340 790 V660", wet, pr.flow)}
+        ${pipe("M340 590 V500", wet, pr.flow)}
+        ${pipe("M340 400 V300", down, pr.flow)}
+        ${pipe("M340 250 V96", down, pr.flow)}
+        ${pipe("M340 280 H700", down, pr.flow)}
+        ${pipe("M340 370 H150", pr.flow, pr.flow)}
+        ${pipe("M150 370 V430", pr.flow, pr.flow)}
+        ${pipe("M150 300 V250", pr.flow, pr.flow)}
+        ${pipe("M150 190 V150", pr.filled && !p.gongClosed, pr.ringing)}
+        ${pipe("M700 280 V168 H642", down, pr.flow)}
+        ${pipe("M700 280 H820 V292", down, p.test && wet)}
+        ${pipe("M820 292 V340", down, p.test && wet)}
+        ${pipe("M340 540 H470", wet, p.drain && wet)}
+        ${pipe("M340 730 H200", true, false)}
+        <g class="hit${mark(p, "arrivee")}" data-select="arrivee">
+          <rect class="halo" x="36" y="768" width="78" height="44" rx="6" fill="#1f4e79"/>
+          <text x="75" y="795" text-anchor="middle" class="on-dark">Arrivée</text>
+        </g>
+        ${dial(200, 680, pr.amont, "amont", "Manomètre amont", p.selected === "amont")}
+        <g class="hit${mark(p, "stop")}" data-select="stop" data-move="stop">
+          <rect x="318" y="598" width="44" height="54" rx="4" fill="#8e1d1d"/>
+          <rect x="326" y="606" width="28" height="38" rx="3" fill="#c98484"/>
+        </g>
+        ${wheel(340, 625, p.stop, "stop", "Vanne d’arrêt", p.stop ? "Ouverte" : "Fermée", p.selected === "stop", "right")}
+        <g class="hit${mark(p, "clapet")}" data-select="clapet">
+          <rect class="halo" x="286" y="408" width="108" height="92" rx="12" fill="#b4532a" stroke="#7c2d12" stroke-width="3"/>
+          <circle cx="340" cy="454" r="26" fill="#f4efe6" stroke="#7c2d12" stroke-width="3"/>
+          <line x1="340" y1="454" x2="${pr.flow ? 358 : 340}" y2="${pr.flow ? 436 : 430}" stroke="#7c2d12" stroke-width="5" stroke-linecap="round"/>
+          <text x="408" y="448" class="tag">Clapet d’alarme</text>
+          <text x="408" y="468" class="sub">${pr.flow ? "Ouvert" : "Fermé, veille"}</text>
+        </g>
+        ${dial(700, 168, pr.aval, "aval", "Manomètre aval", p.selected === "aval", "above")}
+        <g class="hit${mark(p, "retard")}" data-select="retard">
+          <rect class="halo" x="122" y="318" width="56" height="108" rx="10" fill="#fff" stroke="#1f4e79" stroke-width="3"/>
+          <rect class="water" x="128" y="${420 - water}" width="44" height="${water}" fill="#1f6f8c"/>
+          <text x="108" y="348" text-anchor="end" class="tag">Chambre</text>
+          <text x="108" y="366" text-anchor="end" class="tag">de retard</text>
+          <text x="108" y="386" text-anchor="end" class="sub">${pr.filled ? "Pleine" : pr.flow ? "Se remplit" : "Vide"}</text>
+        </g>
+        <g class="hit${mark(p, "bell")}${pr.ringing ? " alarm" : ""}" data-select="bell" transform="translate(150 92)">
+          <g class="${pr.ringing ? "ring" : ""}">
+            <path class="halo" d="M-34 16 Q-34 -30 0 -36 Q34 -30 34 16 Z" fill="#9f1d1d"/>
+            <rect x="-40" y="14" width="80" height="10" rx="3" fill="#7f1d1d"/>
+            <circle cy="30" r="5" fill="#3f3a32"/>
+          </g>
+          <text x="52" y="4" class="tag">Cloche</text>
+          <text x="52" y="24" class="sub">${pr.ringing ? "Sonne" : pr.filled ? "Son coupé" : "Au repos"}</text>
+        </g>
+        ${wheel(150, 220, !p.gongClosed, "gong", "Arrêt du gong", p.gongClosed ? "Son coupé" : "Son libre", p.selected === "gong", "right")}
+        ${wheel(820, 292, p.test, "test", "Vanne d’essai", p.test ? "Ouverte" : "Fermée", p.selected === "test", "above")}
+        <path d="M808 352 h24 l-6 16 h-12 z" fill="#8a847a"/>
+        <text x="820" y="388" text-anchor="middle" class="sub">${!p.test ? "Essai fermé" : wet ? "Égout" : "Essai ouvert, sans eau"}</text>
+        ${wheel(470, 540, p.drain, "drain", "Vidange", p.drain ? "Ouverte" : "Fermée", p.selected === "drain", "right")}
+        <g class="hit${mark(p, "reseau")}" data-select="reseau" data-view="reseau">
+          <rect class="halo" x="368" y="58" width="210" height="36" rx="6" fill="${down ? "#1f4e79" : "#8a847a"}"/>
+          <text x="473" y="81" text-anchor="middle" class="on-dark">Vers les locaux protégés</text>
+        </g>
+      </svg>`;
+  }
+
+  function pendant(x, pipeY, id, open, wet, selected) {
+    const y = pipeY + 34;
+    return `
+      <g class="hit${selected && open ? " on" : ""}" data-head="${id}" data-select="tete">
+        <circle cx="${x}" cy="${y}" r="20" fill="transparent"/>
+        <line x1="${x}" y1="${pipeY + 6}" x2="${x}" y2="${y - 8}" stroke="#1f4e79" stroke-width="2.5"/>
+        <rect x="${x - 9}" y="${y - 9}" width="18" height="5" rx="1" fill="#8e1d1d"/>
+        <circle cx="${x}" cy="${y + 3}" r="6" fill="${open ? "#1f6f8c" : "#fff7ea"}" stroke="#8e1d1d" stroke-width="2"/>
+        <path d="M${x - 11} ${y + 11} h22" stroke="#8e1d1d" stroke-width="2"/>
+        ${open && wet ? `<path class="spray" d="M${x} ${y + 13} l-18 40 M${x} ${y + 13} l-6 44 M${x} ${y + 13} l6 44 M${x} ${y + 13} l18 40"/>` : ""}
+      </g>`;
+  }
+
+  function rooms(p, pr) {
+    const heads = [];
+    [["o", 86], ["e", 546]].forEach(([prefix, left]) => {
+      for (let i = 0; i < 8; i++) {
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const x = left + 36 + col * 78;
+        const pipeY = 168 + row * 108;
+        heads.push(pendant(x, pipeY, prefix + i, p.head === prefix + i, p.stop, p.selected === "tete"));
+      }
+    });
+    const westFlow = Boolean(p.stop && p.head && p.head[0] === "o");
+    const eastFlow = Boolean(p.stop && p.head && p.head[0] === "e");
+    const fed = Boolean(p.head && p.stop);
+    return `
+      <svg class="station-svg rooms" viewBox="0 0 960 620" role="img" aria-label="Locaux protégés par les têtes">
+        <rect width="960" height="620" fill="#d5e0ea"/>
+        <text x="28" y="30" class="tag">Locaux protégés · une tête ouverte fait réagir le poste</text>
+        <rect x="48" y="52" width="400" height="430" fill="#f4f0e6" stroke="#6d6254" stroke-width="2"/>
+        <rect x="512" y="52" width="400" height="430" fill="#f4f0e6" stroke="#6d6254" stroke-width="2"/>
+        <rect x="48" y="52" width="400" height="46" fill="#d5ddd6"/>
+        <rect x="512" y="52" width="400" height="46" fill="#d5ddd6"/>
+        <rect x="48" y="446" width="400" height="36" fill="#c4b49a"/>
+        <rect x="512" y="446" width="400" height="36" fill="#c4b49a"/>
+        <text x="248" y="82" text-anchor="middle" class="tag">Réserve ouest</text>
+        <text x="712" y="82" text-anchor="middle" class="tag">Réserve est</text>
+        ${pipe("M78 168 H418", p.stop, westFlow)}
+        ${pipe("M78 276 H418", p.stop, westFlow)}
+        ${pipe("M78 168 V276", p.stop, westFlow)}
+        ${pipe("M542 168 H882", p.stop, eastFlow)}
+        ${pipe("M542 276 H882", p.stop, eastFlow)}
+        ${pipe("M882 168 V276", p.stop, eastFlow)}
+        ${pipe("M78 168 H48 V500 H480", p.stop, fed)}
+        ${pipe("M882 168 H912 V500 H480", p.stop, fed)}
+        ${pipe("M480 500 V560", p.stop, fed)}
+        <text x="480" y="584" text-anchor="middle" class="sub">Depuis le poste</text>
+        <rect x="78" y="392" width="64" height="54" fill="#d7c4a3" stroke="#8a7355"/>
+        <rect x="162" y="404" width="70" height="42" fill="#d7c4a3" stroke="#8a7355"/>
+        <rect x="256" y="386" width="78" height="60" fill="#d7c4a3" stroke="#8a7355"/>
+        <rect x="352" y="400" width="68" height="46" fill="#d7c4a3" stroke="#8a7355"/>
+        <rect x="542" y="398" width="70" height="48" fill="#d7c4a3" stroke="#8a7355"/>
+        <rect x="632" y="384" width="74" height="62" fill="#d7c4a3" stroke="#8a7355"/>
+        <rect x="726" y="402" width="80" height="44" fill="#d7c4a3" stroke="#8a7355"/>
+        <rect x="822" y="390" width="62" height="56" fill="#d7c4a3" stroke="#8a7355"/>
+        ${heads.join("")}
+        <text x="480" y="606" text-anchor="middle" class="sub">${p.stop ? "Réseau en eau · aval " + pr.aval.toFixed(1) + " bar · " + (p.head ? pr.status : "cliquez une tête pour ouvrir l’ampoule") : "Vanne d’arrêt fermée · réseau vide"}</text>
+      </svg>`;
   }
 
   window.EssorPoste = {
     html() {
       const p = poste();
       const pr = pressures(p);
-      const wetUp = p.stop;
       const selected = organs[p.selected] || organs.stop;
       return `
         ${backAteliers()}
         <h2>Poste de contrôle sous eau</h2>
-        <p class="lead">Lisez le poste de bas en haut. L’eau arrive en bas, traverse la vanne d’arrêt, puis le clapet, et monte vers les têtes. Bleu : en eau. Gris : vide. Cliquez un organe pour lire son rôle, puis manœuvrez-le.</p>
+        <p class="lead">L’eau arrive en bas, traverse la vanne d’arrêt, puis le clapet, et monte vers les têtes. Cliquez un volant pour l’ouvrir ou le fermer. Dans les locaux, cliquez une tête pour simuler l’éclatement de l’ampoule.</p>
         <p class="status-line">${pr.status}</p>
+        <div class="row">
+          <button type="button" class="${p.view === "poste" ? "primary" : "ghost"}" data-view="poste">Voir le poste</button>
+          <button type="button" class="${p.view === "reseau" ? "primary" : "ghost"}" data-view="reseau">Voir les locaux protégés</button>
+        </div>
+        <p class="scroll-hint muted">Sur petit écran, faites défiler le schéma pour voir tout le poste.</p>
         <div class="poste-board">
-          <div class="riser">
-            <button type="button" class="organ-card ${p.selected === "bell" ? "on" : ""} ${pr.ringing ? "alarm" : ""}" data-select="bell">
-              <div class="bell ${pr.ringing ? "ring" : ""}">Cloche</div>
-              <strong>Cloche</strong><em>${pr.ringing ? "Sonne" : pr.filled ? "Son coupé" : "Au repos"}</em>
-            </button>
-            <button type="button" class="organ-card ${p.selected === "gong" ? "on" : ""}" data-select="gong">
-              <strong>Arrêt du gong</strong><em>${p.gongClosed ? "Son coupé" : "Son libre"}</em>
-            </button>
-            <button type="button" class="organ-card ${p.selected === "retard" ? "on" : ""}" data-select="retard">
-              <div class="chamber"><i style="height:${pr.filled ? "100%" : pr.flow ? "55%" : "8%"}"></i></div>
-              <strong>Chambre de retard</strong><em>${pr.filled ? "Pleine" : pr.flow ? "En remplissage" : "Vide"}</em>
-            </button>
-            <div class="pipe-row">
-              <button type="button" class="organ-card ${p.selected === "amont" ? "on" : ""}" data-select="amont">${gauge(pr.amont, "Amont")}</button>
-              <div class="riser-pipe ${wetUp ? "wet" : "dry"}"><span>Clapet</span></div>
-              <button type="button" class="organ-card ${p.selected === "aval" ? "on" : ""}" data-select="aval">${gauge(pr.aval, "Aval")}</button>
-            </div>
-            <button type="button" class="organ-card wide ${p.selected === "clapet" ? "on" : ""}" data-select="clapet">
-              <strong>Clapet d’alarme</strong><em>${pr.flow ? "Ouvert, l’eau passe" : "Fermé, veille"}</em>
-            </button>
-            <button type="button" class="organ-card wide ${p.selected === "reseau" ? "on" : ""}" data-select="reseau">
-              <div class="heads ${wetUp ? "wet" : "dry"}"><i></i><i></i><i></i><span>Têtes du réseau</span></div>
-            </button>
-            <div class="pipe-row">
-              <button type="button" class="organ-card ${p.selected === "test" ? "on" : ""}" data-select="test">${valve(p.test, "Vanne d’essai")}</button>
-              <button type="button" class="organ-card ${p.selected === "stop" ? "on" : ""}" data-select="stop">${valve(p.stop, "Vanne d’arrêt")}</button>
-              <button type="button" class="organ-card ${p.selected === "drain" ? "on" : ""}" data-select="drain">${valve(p.drain, "Vanne de vidange")}</button>
-            </div>
-            <button type="button" class="organ-card wide ${p.selected === "arrivee" ? "on" : ""}" data-select="arrivee">
-              <div class="inlet wet"></div>
-              <strong>Arrivée d’eau</strong><em>7,2 bar</em>
-            </button>
-          </div>
+          <div class="poste-scroll">${p.view === "reseau" ? rooms(p, pr) : station(p, pr)}</div>
           <aside class="explain">
             <p class="kicker">Organe sélectionné</p>
             <h3>${selected[0]}</h3>
@@ -128,9 +281,9 @@
             <ol class="steps">
               <li>Repérez la vanne d’arrêt, en bas, et vérifiez qu’elle est ouverte.</li>
               <li>Lisez les deux manomètres. En veille, l’aval reste stable.</li>
-              <li>Ouvrez la vanne d’essai. Attendez que la chambre se remplisse et que la cloche sonne.</li>
+              <li>Ouvrez la vanne d’essai, ou une tête dans les locaux. Attendez que la chambre se remplisse et que la cloche sonne.</li>
               <li>Coupez le gong. Le débit continue, seul le son s’arrête.</li>
-              <li>Refermez l’essai, puis remettez le gong en service.</li>
+              <li>Refermez l’essai ou la tête, puis remettez le gong en service.</li>
             </ol>
             <button type="button" class="ghost" id="posteReset">Remettre le poste en veille</button>
           </aside>
@@ -146,8 +299,10 @@
         box.innerHTML = `<button type="button" class="primary" data-move="${key}">${open ? "Fermer" : "Ouvrir"}</button>`;
       } else if (key === "gong") {
         box.innerHTML = `<button type="button" class="primary" data-move="gong">${p.gongClosed ? "Remettre le son" : "Couper le son"}</button>`;
-      } else if (key === "bell") {
+      } else       if (key === "bell") {
         box.innerHTML = `<p class="muted">La cloche ne se manœuvre pas. Elle suit le débit et l’arrêt du gong.</p>`;
+      } else if (key === "tete") {
+        box.innerHTML = `<p class="muted">${p.head ? "Une tête est ouverte. Cliquez-la de nouveau pour la refermer." : "Ouvrez les locaux protégés, puis cliquez une tête."}</p>`;
       }
     },
     tick() {
@@ -161,23 +316,40 @@
       } else state.poste._mark = mark;
     },
     click(target) {
-      const pick = target.closest("[data-select]");
+      const view = target.closest("[data-view]");
+      const head = target.closest("[data-head]");
       const move = target.closest("[data-move]");
+      const pick = target.closest("[data-select]");
       const p = poste();
-      if (pick) {
-        p.selected = pick.dataset.select;
+      if (view && !head) {
+        p.view = view.dataset.view;
+        if (p.view === "reseau") p.selected = "tete";
+        return true;
+      }
+      if (head) {
+        p.head = p.head === head.dataset.head ? null : head.dataset.head;
+        p.selected = "tete";
+        p.view = "reseau";
+        if (p.head) p.gongClosed = false;
         return true;
       }
       if (target.id === "posteReset") {
         state.poste = null;
         return true;
       }
-      if (!move) return false;
-      const key = move.dataset.move;
-      if (key === "gong") p.gongClosed = !p.gongClosed;
-      else p[key] = !p[key];
-      if (key !== "gong") p.gongClosed = false;
-      return true;
+      if (move) {
+        const key = move.dataset.move;
+        if (key === "gong") p.gongClosed = !p.gongClosed;
+        else p[key] = !p[key];
+        if (key !== "gong") p.gongClosed = false;
+        p.selected = key;
+        return true;
+      }
+      if (pick) {
+        p.selected = pick.dataset.select;
+        return true;
+      }
+      return false;
     },
   };
 

@@ -32,7 +32,7 @@ const ATELIERS = [
   ["alerte", "Message d’alerte", "Composer l’appel des secours à partir d’une situation."],
   ["extincteur", "Choix d’extincteur", "Associer un feu naissant au moyen adapté."],
   ["classement", "Classement", "Type selon l’activité, catégorie selon l’effectif."],
-  ["sprinkleur", "Poste sous eau", "Volants, manomètres et cloche : le poste réagit aux manœuvres."],
+  ["sprinkleur", "Poste sous eau", "Tuyaux, volants, manomètres, cloche et têtes : le poste réagit aux manœuvres."],
   ["four", "Four de résistance", "Un échantillon au feu : les critères R, E et I tombent chacun à leur tour."],
   ["permis", "Permis de feu", "Mesures avant, pendant et après des travaux par points chauds."],
   ["crise", "PC de crise", "Trois incidents au moins, priorités et main courante du SSIAP 2."],

@@ -182,4 +182,31 @@ label.row input { width: auto; margin: 0; }
 .four-board h3 { color: #f3f4f6; }
 .oven-wall { writing-mode: horizontal-tb; color: #1c1915; font-weight: 600; }
 .gauge { width: 128px; height: 128px; }
-.status-line { position: sticky; top: .4rem; z-index: 2; }
+.status-line { position: static; }
+main:has(.station-svg) { max-width: 96rem; }
+.poste-board { grid-template-columns: minmax(0, 1.7fr) minmax(16rem, .75fr); }
+.station-svg { width: 100%; min-width: 0; height: auto; display: block; border-radius: 10px; background: #eef3ef; }
+.station-svg .pipe-case { fill: none; stroke: #243044; stroke-width: 22; stroke-linecap: round; stroke-linejoin: round; }
+.station-svg .pipe { fill: none; stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
+.station-svg.rooms .pipe-case { stroke-width: 12; }
+.station-svg.rooms .pipe { stroke-width: 7; }
+.station-svg.rooms .pipe.flowing { stroke-dasharray: 8 7; }
+.station-svg .pipe.wet { stroke: #1f7a96; }
+.station-svg .pipe.dry { stroke: #b7c0c4; }
+.station-svg .pipe.flowing { stroke: #d7f3fb; stroke-dasharray: 16 12; animation: flow 0.7s linear infinite; }
+.station-svg .tag { font: 600 15px sans-serif; fill: #1c1915; }
+.station-svg .sub, .station-svg .tick { font: 13px sans-serif; fill: #3f3a32; }
+.station-svg .on-dark { font: 600 14px sans-serif; fill: #fff; }
+.station-svg .hit { cursor: pointer; pointer-events: bounding-box; }
+.station-svg .hit.on .halo { stroke: #8B754E; stroke-width: 4; }
+.station-svg .wheel { transform-box: fill-box; transform-origin: center; transition: transform .35s ease; }
+.station-svg .wheel.shut { transform: rotate(40deg); }
+.station-svg .ring { animation: ring .3s linear infinite; }
+.station-svg .spray { fill: none; stroke: #1f7a96; stroke-width: 3; stroke-linecap: round; }
+.station-svg .water { transition: y .4s ease, height .4s ease; }
+.scroll-hint { display: none; }
+@media (max-width: 900px) {
+  .poste-board { grid-template-columns: 1fr; }
+  .station-svg { min-width: 680px; }
+  .scroll-hint { display: block; }
+}
