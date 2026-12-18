@@ -270,8 +270,8 @@ function renderSsi() {
   const alarm = s.zones.some((z) => z.alarm);
   view.innerHTML = `
     ${backAteliers()}
-    <h2>Tableau SSI</h2>
-    <p class="muted">Face avant pédagogique. Une zone passe en alarme, l’afficheur change, l’acquit coupe la conduite à tenir, la mise en sécurité ferme la porte seulement après un feu confirmé.</p>
+    <h2>Poste de sécurité, SSI de catégorie A</h2>
+    <p class="lead">Deux coffrets. L’ECS dit où est l’alarme. Le CMSI sert à acquitter, puis à commander la mise en sécurité. Suivez la liste, dans l’ordre.</p>
     <div class="ssi">
       <div>
         ${window.EssorSsiFace.html(s)}
@@ -409,6 +409,7 @@ function renderClassement() {
 
 function renderSprinkler() {
   view.innerHTML = window.EssorPoste.html();
+  window.EssorPoste.after();
 }
 
 function renderFour() {
@@ -606,6 +607,7 @@ function later(fn) {
 document.body.addEventListener("click", (event) => {
   if (state.atelier === "sprinkleur" && window.EssorPoste.click(event.target)) {
     render();
+    window.EssorPoste.after();
     return;
   }
   if (state.atelier === "four" && window.EssorFour.click(event.target)) {
@@ -918,6 +920,7 @@ setInterval(() => {
     }
   }
   if (window.EssorFour) window.EssorFour.tick();
+  if (window.EssorPoste) window.EssorPoste.tick();
   if (state.atelier === "notice" && state.noticeEnds) {
     const clock = document.getElementById("noticeClock");
     if (clock) {

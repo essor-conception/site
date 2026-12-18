@@ -8,148 +8,175 @@
     { id: "porte", name: "Porte non coupe-feu", note: "Ni étanchéité ni isolation dès le début de l’essai.", r: 12, e: 6, i: 4 },
   ];
 
+  const organs = {
+    arrivee: ["Arrivée d’eau", "L’eau arrive sous la vanne d’arrêt. Tant que cette vanne est ouverte, le poste est alimenté."],
+    amont: ["Manomètre amont", "Il indique la pression avant le clapet. Elle reste proche de la pression du réseau, même pendant un essai."],
+    stop: ["Vanne d’arrêt", "C’est le gros volant en bas du poste. Ouverte, le réseau est en eau. Fermée, plus rien n’est alimenté au-dessus. On ne la referme pas par mégarde."],
+    clapet: ["Clapet d’alarme", "En veille, il est fermé et retient l’eau du réseau. Dès qu’une tête débite, ou qu’on ouvre l’essai, il se soulève et laisse passer l’eau vers la cloche."],
+    aval: ["Manomètre aval", "Il indique la pression du réseau, au-dessus du clapet. En veille elle est stable. Un débit la fait chuter."],
+    retard: ["Chambre de retard", "Elle se remplit quand le clapet s’ouvre. Elle évite que la cloche parte sur une simple variation de pression. Quand elle est pleine, la cloche sonne."],
+    bell: ["Cloche", "Elle sonne quand l’eau arrive après la chambre de retard. C’est l’alarme hydraulique du poste."],
+    gong: ["Arrêt du gong", "Ce robinet coupe le son de la cloche. Il ne remet pas le poste en veille et ne ferme pas l’eau."],
+    test: ["Vanne d’essai", "On l’ouvre pour vérifier la cloche sans casser une tête. Le manomètre aval baisse, la chambre se remplit, la cloche sonne."],
+    drain: ["Vanne de vidange", "Elle vide le poste. On ne la laisse pas ouverte en service."],
+    reseau: ["Départ réseau", "La colonne monte vers les têtes. En veille, elle est pleine d’eau sous pression."],
+  };
+
   function poste() {
     if (!state.poste) {
-      state.poste = { stop: true, test: false, drain: false, bell: false, muted: false, step: 0, found: "", note: "" };
+      state.poste = { stop: true, test: false, drain: false, gongClosed: false, selected: "stop", flowAt: 0 };
     }
     return state.poste;
   }
 
   function pressures(p) {
     const amont = 7.2;
-    let aval = p.stop ? 6.4 : 0.3;
+    let aval = p.stop ? 6.4 : 0;
     if (p.stop && p.test) aval = 2.1;
-    if (p.drain && p.stop) aval = Math.min(aval, 1.4);
+    if (p.stop && p.drain) aval = Math.min(aval, 1.2);
     const flow = p.stop && (p.test || p.drain);
-    const status = !p.stop ? "Vanne d’arrêt fermée · réseau hors service" : (p.test || p.drain) ? "Essai en cours" : "Réseau armé";
-    return { amont, aval, flow, armed: p.stop && !p.test && !p.drain, status };
+    if (flow && !p.flowAt) p.flowAt = Date.now();
+    if (!flow) p.flowAt = 0;
+    const filled = flow && Date.now() - p.flowAt > 2200;
+    const ringing = filled && !p.gongClosed;
+    let status = "Veille · réseau en eau, cloche au repos";
+    if (!p.stop) status = "Vanne d’arrêt fermée · le réseau n’est plus alimenté";
+    else if (flow && !filled) status = "Débit · la chambre de retard se remplit";
+    else if (ringing) status = "Alarme · la cloche sonne";
+    else if (filled) status = "Débit · son de cloche coupé";
+    return { amont, aval, flow, filled, ringing, status };
   }
 
   function needle(bar) {
-    const clamped = Math.max(0, Math.min(16, bar));
-    return -120 + (clamped / 16) * 240;
+    return -120 + (Math.max(0, Math.min(16, bar)) / 16) * 240;
   }
 
-  function gauge(cx, cy, bar, label) {
+  function gauge(bar, title) {
     const rot = needle(bar);
     return `
-      <g transform="translate(${cx} ${cy})">
-        <circle r="46" fill="#f7f1e4" stroke="#8a8172" stroke-width="3"/>
-        <circle r="40" fill="#fffdf8" stroke="#d6cbb8"/>
+      <svg viewBox="0 0 120 120" class="gauge" aria-hidden="true">
+        <circle cx="60" cy="58" r="46" fill="#fff" stroke="#444" stroke-width="3"/>
         ${[0, 4, 8, 12, 16].map((n) => {
           const a = (-120 + (n / 16) * 240) * Math.PI / 180;
-          const x1 = Math.sin(a) * 32;
-          const y1 = -Math.cos(a) * 32;
-          const x2 = Math.sin(a) * 38;
-          const y2 = -Math.cos(a) * 38;
-          return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#444" /><text x="${Math.sin(a) * 24}" y="${-Math.cos(a) * 24 + 3}" text-anchor="middle" font-size="8" fill="#333">${n}</text>`;
+          return `<text x="${60 + Math.sin(a) * 28}" y="${63 - Math.cos(a) * 28}" text-anchor="middle" font-size="14" fill="#222">${n}</text>`;
         }).join("")}
-        <line class="needle" x1="0" y1="8" x2="0" y2="-30" stroke="#b42318" stroke-width="2.5" transform="rotate(${rot})"/>
-        <circle r="4" fill="#333"/>
-        <text y="64" text-anchor="middle" font-size="14" fill="#f3f4f6">${label} · ${bar.toFixed(1)} bar</text>
-      </g>`;
+        <line x1="60" y1="64" x2="60" y2="36" stroke="#b42318" stroke-width="3" transform="rotate(${rot} 60 58)"/>
+        <circle cx="60" cy="58" r="4" fill="#222"/>
+      </svg>
+      <strong>${title}</strong>
+      <p class="readout">${bar.toFixed(1)} bar</p>`;
   }
 
-  function wheel(x, y, open, key, title) {
-    const angle = open ? 0 : 90;
+  function valve(open, name) {
     return `
-      <g class="organ ${state.poste.found === key ? "found" : ""}" data-poste="${key}" transform="translate(${x} ${y})" tabindex="0" role="button" aria-label="${title}">
-        <circle r="28" fill="#9f1d1d" stroke="#f0d7a2" stroke-width="3"/>
-        <g class="wheel" transform="rotate(${angle})">
-          <circle r="20" fill="none" stroke="#f6e7c1" stroke-width="4"/>
-          <line x1="-18" y1="0" x2="18" y2="0" stroke="#f6e7c1" stroke-width="4"/>
-          <line x1="0" y1="-18" x2="0" y2="18" stroke="#f6e7c1" stroke-width="4"/>
-        </g>
-        <text y="48" text-anchor="middle" font-size="14" fill="#f3f4f6">${title}</text>
-        <text y="66" text-anchor="middle" font-size="13" fill="#e4d3b0">${open ? "Ouverte" : "Fermée"}</text>
-      </g>`;
+      <div class="handwheel ${open ? "open" : "shut"}" aria-hidden="true"><span></span></div>
+      <strong>${name}</strong>
+      <em>${open ? "Ouverte" : "Fermée"}</em>`;
   }
 
   window.EssorPoste = {
     html() {
       const p = poste();
       const pr = pressures(p);
-      p.bell = pr.flow;
-      const steps = [
-        ["stop", "Repérez la vanne d’arrêt. Ouverte, le réseau est en eau."],
-        ["aval", "Lisez le manomètre aval. En veille, il doit rester dans la zone de service."],
-        ["test", "Ouvrez la vanne d’essai. Le débit doit faire chuter la pression et lancer la cloche."],
-        ["bell", "Coupez le son. La cloche s’arrête, la protection reste en service tant que l’essai continue."],
-        ["stop", "Refermez l’essai, vérifiez le retour en veille, puis refermez la vanne d’arrêt et constatez que le réseau est hors service."],
-      ];
-      const step = steps[Math.min(p.step, steps.length - 1)];
+      const wetUp = p.stop;
+      const selected = organs[p.selected] || organs.stop;
       return `
         ${backAteliers()}
-        <h2>Poste sous eau</h2>
-        <p class="muted">Schéma pédagogique Essor. Les volants tournent, les aiguilles suivent la pression, la cloche part dès qu’un débit d’essai apparaît. Ce n’est pas une notice constructeur.</p>
-        <p class="muted scroll-hint">Sur petit écran, faites défiler le schéma horizontalement.</p>
-        <div class="bench">
-          <div class="poste-scroll"><svg class="poste-svg" viewBox="0 0 860 480" role="img" aria-label="Poste de contrôle sous eau">
-            <rect width="860" height="480" fill="#1c1915"/>
-            <path d="M70 360 H250" stroke="#b42318" stroke-width="16" fill="none"/>
-            <path d="M310 360 H520" stroke="#b42318" stroke-width="16" fill="none"/>
-            <path d="M280 330 V120 H700" stroke="#b42318" stroke-width="16" fill="none"/>
-            <path d="M520 360 H760" stroke="#b42318" stroke-width="16" fill="none"/>
-            <path d="M610 120 V200" stroke="#b42318" stroke-width="12" fill="none"/>
-            ${pr.flow ? `<path class="flow" d="M70 360 H760" stroke="#f6d28a" stroke-width="4" fill="none"/>` : ""}
-            <text x="70" y="400" fill="#e4d3b0" font-size="12">Arrivée d’eau</text>
-            ${wheel(280, 360, p.stop, "stop", "Vanne d’arrêt")}
-            <g data-poste="clapet" class="organ ${p.found === "clapet" ? "found" : ""}">
-              <rect x="500" y="300" width="70" height="70" rx="8" fill="#7f1d1d" stroke="#f0d7a2"/>
-              <text x="535" y="340" text-anchor="middle" fill="#fff" font-size="14">Clapet</text>
-            </g>
-            ${wheel(610, 230, p.test, "test", "Vanne d’essai")}
-            ${wheel(760, 360, p.drain, "drain", "Vanne de vidange")}
-            <g data-poste="amont" class="organ ${p.found === "amont" ? "found" : ""}">${gauge(150, 150, pr.amont, "Amont")}</g>
-            <g data-poste="aval" class="organ ${p.found === "aval" ? "found" : ""}">${gauge(430, 150, pr.aval, "Aval")}</g>
-            <g data-poste="bell" class="organ ${p.found === "bell" ? "found" : ""} ${p.bell && !p.muted ? "ringing" : ""}" transform="translate(760 90)">
-              <circle r="26" fill="${p.bell && !p.muted ? "#f59e0b" : "#444"}" stroke="#f0d7a2"/>
-              <text y="5" text-anchor="middle" font-size="13" fill="#111">Cloche</text>
-              <text y="50" text-anchor="middle" font-size="13" fill="#f3f4f6">${p.bell ? (p.muted ? "Son coupé" : "En alarme") : "Au repos"}</text>
-            </g>
-            <text x="40" y="40" fill="#e4d3b0" font-size="16">${pr.status}</text>
-          </svg></div>
-          <aside class="panel">
-            <p><strong>Consigne</strong></p>
-            <p>${step[1]}</p>
-            <p class="muted">Étape ${Math.min(p.step + 1, steps.length)} / ${steps.length}${p.found ? " · organe repéré" : ""}</p>
-            <div class="row">
-              <button type="button" class="ghost" data-find="${step[0]}">Désigner l’organe</button>
-              <button type="button" class="primary" id="posteNext">Étape suivante</button>
-              <button type="button" class="ghost" id="posteReset">Remettre en veille</button>
+        <h2>Poste de contrôle sous eau</h2>
+        <p class="lead">Lisez le poste de bas en haut. L’eau arrive en bas, traverse la vanne d’arrêt, puis le clapet, et monte vers les têtes. Bleu : en eau. Gris : vide. Cliquez un organe pour lire son rôle, puis manœuvrez-le.</p>
+        <p class="status-line">${pr.status}</p>
+        <div class="poste-board">
+          <div class="riser">
+            <button type="button" class="organ-card ${p.selected === "bell" ? "on" : ""} ${pr.ringing ? "alarm" : ""}" data-select="bell">
+              <div class="bell ${pr.ringing ? "ring" : ""}">Cloche</div>
+              <strong>Cloche</strong><em>${pr.ringing ? "Sonne" : pr.filled ? "Son coupé" : "Au repos"}</em>
+            </button>
+            <button type="button" class="organ-card ${p.selected === "gong" ? "on" : ""}" data-select="gong">
+              <strong>Arrêt du gong</strong><em>${p.gongClosed ? "Son coupé" : "Son libre"}</em>
+            </button>
+            <button type="button" class="organ-card ${p.selected === "retard" ? "on" : ""}" data-select="retard">
+              <div class="chamber"><i style="height:${pr.filled ? "100%" : pr.flow ? "55%" : "8%"}"></i></div>
+              <strong>Chambre de retard</strong><em>${pr.filled ? "Pleine" : pr.flow ? "En remplissage" : "Vide"}</em>
+            </button>
+            <div class="pipe-row">
+              <button type="button" class="organ-card ${p.selected === "amont" ? "on" : ""}" data-select="amont">${gauge(pr.amont, "Amont")}</button>
+              <div class="riser-pipe ${wetUp ? "wet" : "dry"}"><span>Clapet</span></div>
+              <button type="button" class="organ-card ${p.selected === "aval" ? "on" : ""}" data-select="aval">${gauge(pr.aval, "Aval")}</button>
             </div>
-            <p class="muted">Cliquez un volant pour l’ouvrir ou le fermer. Cliquez la cloche pour couper le son.</p>
-            ${p.note ? `<p>${p.note}</p>` : ""}
+            <button type="button" class="organ-card wide ${p.selected === "clapet" ? "on" : ""}" data-select="clapet">
+              <strong>Clapet d’alarme</strong><em>${pr.flow ? "Ouvert, l’eau passe" : "Fermé, veille"}</em>
+            </button>
+            <button type="button" class="organ-card wide ${p.selected === "reseau" ? "on" : ""}" data-select="reseau">
+              <div class="heads ${wetUp ? "wet" : "dry"}"><i></i><i></i><i></i><span>Têtes du réseau</span></div>
+            </button>
+            <div class="pipe-row">
+              <button type="button" class="organ-card ${p.selected === "test" ? "on" : ""}" data-select="test">${valve(p.test, "Vanne d’essai")}</button>
+              <button type="button" class="organ-card ${p.selected === "stop" ? "on" : ""}" data-select="stop">${valve(p.stop, "Vanne d’arrêt")}</button>
+              <button type="button" class="organ-card ${p.selected === "drain" ? "on" : ""}" data-select="drain">${valve(p.drain, "Vanne de vidange")}</button>
+            </div>
+            <button type="button" class="organ-card wide ${p.selected === "arrivee" ? "on" : ""}" data-select="arrivee">
+              <div class="inlet wet"></div>
+              <strong>Arrivée d’eau</strong><em>7,2 bar</em>
+            </button>
+          </div>
+          <aside class="explain">
+            <p class="kicker">Organe sélectionné</p>
+            <h3>${selected[0]}</h3>
+            <p>${selected[1]}</p>
+            <div class="row" id="posteActions"></div>
+            <p class="muted">Manœuvre guidée</p>
+            <ol class="steps">
+              <li>Repérez la vanne d’arrêt, en bas, et vérifiez qu’elle est ouverte.</li>
+              <li>Lisez les deux manomètres. En veille, l’aval reste stable.</li>
+              <li>Ouvrez la vanne d’essai. Attendez que la chambre se remplisse et que la cloche sonne.</li>
+              <li>Coupez le gong. Le débit continue, seul le son s’arrête.</li>
+              <li>Refermez l’essai, puis remettez le gong en service.</li>
+            </ol>
+            <button type="button" class="ghost" id="posteReset">Remettre le poste en veille</button>
           </aside>
         </div>`;
     },
-    click(target) {
-      const organ = target.closest("[data-poste]");
-      const find = target.closest("[data-find]");
+    after() {
       const p = poste();
-      if (find) {
-        p.found = find.dataset.find;
-        return true;
+      const box = document.getElementById("posteActions");
+      if (!box) return;
+      const key = p.selected;
+      if (key === "stop" || key === "test" || key === "drain") {
+        const open = p[key];
+        box.innerHTML = `<button type="button" class="primary" data-move="${key}">${open ? "Fermer" : "Ouvrir"}</button>`;
+      } else if (key === "gong") {
+        box.innerHTML = `<button type="button" class="primary" data-move="gong">${p.gongClosed ? "Remettre le son" : "Couper le son"}</button>`;
+      } else if (key === "bell") {
+        box.innerHTML = `<p class="muted">La cloche ne se manœuvre pas. Elle suit le débit et l’arrêt du gong.</p>`;
       }
-      if (target.id === "posteNext") {
-        p.step = Math.min(4, p.step + 1);
-        p.found = "";
+    },
+    tick() {
+      if (state.atelier !== "sprinkleur" || !state.poste) return;
+      const before = state.poste._mark;
+      const pr = pressures(state.poste);
+      const mark = `${pr.status}|${pr.filled}|${pr.ringing}`;
+      if (before && before !== mark) {
+        state.poste._mark = mark;
+        render();
+      } else state.poste._mark = mark;
+    },
+    click(target) {
+      const pick = target.closest("[data-select]");
+      const move = target.closest("[data-move]");
+      const p = poste();
+      if (pick) {
+        p.selected = pick.dataset.select;
         return true;
       }
       if (target.id === "posteReset") {
         state.poste = null;
         return true;
       }
-      if (!organ) return false;
-      const key = organ.dataset.poste;
-      if (key === "stop") p.stop = !p.stop;
-      if (key === "test") p.test = !p.test;
-      if (key === "drain") p.drain = !p.drain;
-      if (key === "bell" && pressures(p).flow) p.muted = !p.muted;
-      if (key === "clapet") p.note = pressures(p).flow ? "Le clapet est ouvert : l’eau passe vers le réseau et la cloche." : "Le clapet est fermé tant qu’aucun débit ne le soulève.";
-      else if (key !== "bell") p.note = "";
-      if (key !== "bell") p.muted = false;
-      p.found = key;
+      if (!move) return false;
+      const key = move.dataset.move;
+      if (key === "gong") p.gongClosed = !p.gongClosed;
+      else p[key] = !p[key];
+      if (key !== "gong") p.gongClosed = false;
       return true;
     },
   };
@@ -164,6 +191,10 @@
     return (f.elapsed || 0) + (Date.now() - f.started) / 1000 * f.speed;
   }
 
+  function criterion(letter, title, text, lost) {
+    return `<article class="crit ${lost ? "ko" : "ok"}"><strong>${letter}</strong><span>${title}</span><em>${lost ? "Perdu" : "Encore tenu"}</em><p>${text}</p></article>`;
+  }
+
   window.EssorFour = {
     html() {
       const f = four();
@@ -175,31 +206,37 @@
       return `
         ${backAteliers()}
         <h2>Four d’essai, résistance au feu</h2>
-        <p class="muted">Modèle pédagogique. R : la paroi reste porteuse. E : flammes et gaz chauds ne traversent pas. I : la face non exposée ne s’échauffe pas au-delà du seuil du modèle. Les durées sont simplifiées pour la séance.</p>
-        <div class="bench">
-          <div class="four ${f.running ? "on" : ""}">
-            <div class="flame" style="opacity:${0.25 + heat * 0.75}"></div>
-            <div class="wall ${lost.e ? "breached" : ""}"></div>
-            <p>Face exposée · ${Math.round(20 + heat * 900)} °C</p>
-            <p>Face non exposée · ${Math.round(face)} °C</p>
-            <p class="score">${Math.floor(t / 60)} min ${Math.floor(t % 60)} s</p>
-            <div class="criteria">
-              <span class="${lost.r ? "ko" : "ok"}">R ${lost.r ? "perdu" : "tenu"}</span>
-              <span class="${lost.e ? "ko" : "ok"}">E ${lost.e ? "perdu" : "tenu"}</span>
-              <span class="${lost.i ? "ko" : "ok"}">I ${lost.i ? "perdu" : "tenu"}</span>
+        <p class="lead">Le feu est à gauche. La paroi sépare le feu de la face arrière. Trois questions différentes : la paroi tient-elle, laisse-t-elle passer le feu, la face arrière chauffe-t-elle ?</p>
+        <div class="four-board">
+          <div class="oven">
+            <div class="oven-fire" style="background: #9a3412">
+              <strong>Côté feu</strong>
+              <span>Face exposée</span>
+              <b>${Math.round(20 + heat * 900)} °C</b>
+            </div>
+            <div class="oven-wall ${lost.e ? "breached" : ""} ${lost.r ? "fallen" : ""}">Paroi</div>
+            <div class="oven-back">
+              <strong>Côté abrité</strong>
+              <span>Face non exposée</span>
+              <b>${Math.round(face)} °C</b>
             </div>
           </div>
-          <aside>
-            <div class="grid">
-              ${specimens.map((s) => `<button type="button" class="choice ${s.id === f.id ? "ok" : ""}" data-specimen="${s.id}"><strong>${s.name}</strong><br><span class="muted">${s.note}</span></button>`).join("")}
-            </div>
-            <div class="row">
-              <button type="button" class="primary" id="fourStart">${f.running ? "Essai en cours" : "Lancer l’essai"}</button>
-              <button type="button" class="ghost" id="fourStop">Arrêter</button>
-              <button type="button" class="ghost" data-speed="4">Vitesse ×4</button>
-              <button type="button" class="ghost" data-speed="12">Vitesse ×12</button>
-            </div>
-          </aside>
+          <p class="score">${spec.name} · ${Math.floor(t / 60)} min ${Math.floor(t % 60)} s d’essai</p>
+          <div class="crits">
+            ${criterion("R", "Résistance mécanique", "La paroi doit rester en place et porter, si elle est porteuse.", lost.r)}
+            ${criterion("E", "Étanchéité", "Flammes et gaz chauds ne doivent pas traverser.", lost.e)}
+            ${criterion("I", "Isolation", "La face arrière ne doit pas s’échauffer au point d’allumer ce qui est derrière.", lost.i)}
+          </div>
+          <div class="row">
+            <button type="button" class="primary" id="fourStart">${f.running ? "Essai en cours" : "Lancer l’essai"}</button>
+            <button type="button" class="ghost" id="fourStop">Arrêter</button>
+            <button type="button" class="ghost" data-speed="4">Plus lent</button>
+            <button type="button" class="ghost" data-speed="12">Plus rapide</button>
+          </div>
+          <h3>Choisir la paroi</h3>
+          <div class="grid">
+            ${specimens.map((s) => `<button type="button" class="choice ${s.id === f.id ? "ok" : ""}" data-specimen="${s.id}"><strong>${s.name}</strong><br>${s.note}</button>`).join("")}
+          </div>
         </div>`;
     },
     tick() {
@@ -209,7 +246,7 @@
       const spec = target.closest("[data-specimen]");
       const f = four();
       if (spec) {
-        state.four = { id: spec.dataset.specimen, running: false, started: 0, elapsed: 0, speed: f.speed };
+        state.four = { id: spec.dataset.specimen, running: false, started: 0, elapsed: 0, speed: f.speed || 8 };
         return true;
       }
       if (target.dataset.speed) {
@@ -219,10 +256,7 @@
         return true;
       }
       if (target.id === "fourStart") {
-        if (!f.running) {
-          f.running = true;
-          f.started = Date.now();
-        }
+        if (!f.running) { f.running = true; f.started = Date.now(); }
         return true;
       }
       if (target.id === "fourStop") {
@@ -238,30 +272,47 @@
     html(s) {
       const alarmZone = s.zones.find((z) => z.alarm);
       const fault = s.zones.some((z) => z.fault);
-      const lcd = alarmZone
-        ? `ALARME FEU  ${alarmZone.name}`
-        : fault ? "DERANGEMENT  Archives N2" : s.secured ? "MISE EN SECURITE" : "SYSTEME EN VEILLE";
+      const ecs = alarmZone ? `FEU  ${alarmZone.name}` : fault ? "DERANGEMENT  Archives" : "VEILLE  aucune alarme";
+      const cmsi = s.secured ? "MISE EN SECURITE EN COURS" : "VEILLE  fonctions au repos";
       return `
-        <div class="face">
-          <div class="face-lcd">${lcd}</div>
-          <div class="face-leds">
-            <span class="${alarmZone ? "hot" : ""}">Feu</span>
-            <span class="${fault ? "warn" : ""}">Dérangement</span>
-            <span class="${s.ack ? "ok" : ""}">Acquitté</span>
-            <span class="${s.secured ? "hot" : ""}">Mise en sécurité</span>
-          </div>
-          <div class="face-zones">
-            ${s.zones.map((z, i) => `<button type="button" class="face-zone ${z.alarm ? "alarm" : ""} ${z.fault ? "fault" : ""}" data-zone="${i}">${z.name}<br>${z.alarm ? "FEU" : z.fault ? "DER" : "VEILLE"}</button>`).join("")}
-          </div>
-          <div class="row">
-            <button type="button" class="ghost" id="fault">Dérangement</button>
-            <button type="button" class="primary" id="ack">Acquit signal sonore</button>
-            <button type="button" class="ghost" id="doubtYes">Levée de doute confirmée</button>
-            <button type="button" class="ghost" id="doubtNo">Levée de doute infirmée</button>
-            <button type="button" class="ghost" id="secure">Mise en sécurité</button>
-            <button type="button" class="ghost" id="resetSsi">Réarmement</button>
-          </div>
-          <div class="door ${s.secured ? "closed" : ""}"><span>${s.secured ? "Porte coupe-feu fermée" : "Porte coupe-feu en attente"}</span></div>
+        <div class="ssi-desk">
+          <section class="unit">
+            <header><strong>ECS</strong><span>Détection · il affiche où est l’alarme</span></header>
+            <div class="lcd">${ecs}</div>
+            <div class="leds">
+              <span class="${alarmZone ? "hot" : ""}">Feu</span>
+              <span class="${fault ? "warn" : ""}">Dérangement</span>
+              <span class="ok">Sous tension</span>
+            </div>
+            <p class="unit-help">Cliquez une zone pour simuler un détecteur ou un déclencheur.</p>
+            <div class="face-zones">
+              ${s.zones.map((z, i) => `<button type="button" class="face-zone ${z.alarm ? "alarm" : ""} ${z.fault ? "fault" : ""}" data-zone="${i}"><b>${z.name}</b><br>${z.alarm ? "Alarme feu" : z.fault ? "Dérangement" : "Veille"}</button>`).join("")}
+            </div>
+            <button type="button" class="ghost" id="fault">Simuler un dérangement archives</button>
+          </section>
+          <section class="unit">
+            <header><strong>CMSI</strong><span>Mise en sécurité · il commande les portes et l’évacuation</span></header>
+            <div class="lcd">${cmsi}</div>
+            <ol class="todo">
+              <li class="${alarmZone ? "done" : ""}">Lire la zone sur l’ECS.</li>
+              <li class="${s.ack ? "done" : ""}">Acquitter le signal sonore. L’alarme reste affichée.</li>
+              <li class="${s.doubt ? "done" : ""}">Lever le doute : confirmer ou infirmer le feu.</li>
+              <li class="${s.secured ? "done" : ""}">Commander la mise en sécurité seulement si le feu est confirmé.</li>
+              <li>Réarmer seulement quand tout est revenu en veille.</li>
+            </ol>
+            <div class="row">
+              <button type="button" class="primary" id="ack">Acquitter le son</button>
+              <button type="button" class="ghost" id="doubtYes">Feu confirmé</button>
+              <button type="button" class="ghost" id="doubtNo">Alarme infirmée</button>
+              <button type="button" class="ghost" id="secure">Mise en sécurité</button>
+              <button type="button" class="ghost" id="resetSsi">Réarmer</button>
+            </div>
+            <div class="door ${s.secured ? "closed" : ""}">
+              <strong>Porte coupe-feu du hall</strong>
+              <span>${s.secured ? "Fermée par la mise en sécurité" : "Encore ouverte, en attente"}</span>
+            </div>
+            <p class="muted">${s.ack ? "Le son est acquitté." : "Le son est actif dès la première alarme."} ${s.doubt === "oui" ? "Levée de doute : feu confirmé." : s.doubt === "non" ? "Levée de doute : alarme infirmée." : "Levée de doute pas encore faite."}</p>
+          </section>
         </div>`;
     },
   };
