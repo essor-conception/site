@@ -1,0 +1,9 @@
+{
+  "name": "essor-formation-ssiap",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Espace de formation SSIAP Essor Conception",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
