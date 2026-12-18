@@ -349,9 +349,13 @@
     var nav = document.getElementById('nav');
     var menuBtn = document.getElementById('menuBtn');
     menuBtn.onclick = function() { nav.classList.toggle('open'); };
+    function closeMenu() { nav.classList.remove('open'); }
+    nav.querySelectorAll('a').forEach(function(link) {
+      link.addEventListener('click', closeMenu);
+    });
     function openModal() { document.getElementById('contactModal').classList.add('open'); }
     function closeModal() { document.getElementById('contactModal').classList.remove('open'); }
-    document.getElementById('contactBtn').onclick = openModal;
+    document.getElementById('contactBtn').onclick = function() { closeMenu(); openModal(); };
     document.getElementById('heroContact').onclick = openModal;
     document.getElementById('ctaContact').onclick = openModal;
     document.getElementById('formateurSstContact').onclick = openModal;
