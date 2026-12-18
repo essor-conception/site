@@ -5,9 +5,11 @@ const crypto = require("crypto");
 
 const PORT = Number(process.env.PORT || 8787);
 const ROOT = __dirname;
+const SITE = path.resolve(ROOT, "..");
 const PRIVATE = path.join(ROOT, "private");
 const PUBLIC = path.join(ROOT, "public");
 const published = (process.env.CURSOR_APP_ID || "").trim() !== "";
+const PUBLIC_PAGES = new Set(["/index.html", "/style.css", "/cgv.html"]);
 
 const sessions = new Map();
 const attempts = new Map();
@@ -111,8 +113,25 @@ function sameSite(req) {
 
 function safeFile(base, rel) {
   const target = path.normalize(path.join(base, rel));
-  if (!target.startsWith(base)) return null;
+  if (target !== base && !target.startsWith(base + path.sep)) return null;
   return target;
+}
+
+function publicSiteFile(pathname) {
+  let rel;
+  try {
+    rel = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (rel.includes("\0") || rel.includes("\\")) return null;
+  if (rel === "/") rel = "/index.html";
+  if (!PUBLIC_PAGES.has(rel) && !rel.startsWith("/assets/")) return null;
+  return safeFile(SITE, rel.slice(1));
+}
+
+function formationAlias(pathname) {
+  return pathname === "/formation" || pathname.startsWith("/formation/");
 }
 
 const types = {
@@ -121,6 +140,11 @@ const types = {
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".ico": "image/x-icon",
 };
 
 function serveFile(res, file) {
@@ -141,13 +165,26 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/login")) {
+  if (req.method === "GET" && url.pathname === "/login") {
     if (sessionOk(req)) {
       send(res, 302, "", { Location: "/app" });
       return;
     }
     serveFile(res, path.join(PUBLIC, "login.html"));
     return;
+  }
+
+  if (req.method === "GET" && formationAlias(url.pathname)) {
+    send(res, 302, "", { Location: "/login" });
+    return;
+  }
+
+  if (req.method === "GET" || req.method === "HEAD") {
+    const siteFile = publicSiteFile(url.pathname);
+    if (siteFile) {
+      serveFile(res, siteFile);
+      return;
+    }
   }
 
   if (req.method === "POST" && url.pathname === "/login") {
