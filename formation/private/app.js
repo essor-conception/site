@@ -32,7 +32,8 @@ const ATELIERS = [
   ["alerte", "Message d’alerte", "Composer l’appel des secours à partir d’une situation."],
   ["extincteur", "Choix d’extincteur", "Associer un feu naissant au moyen adapté."],
   ["classement", "Classement", "Type selon l’activité, catégorie selon l’effectif."],
-  ["sprinkleur", "Poste sprinkleur", "Sources, vanne de barrage et départ de pompe."],
+  ["sprinkleur", "Poste sous eau", "Volants, manomètres et cloche : le poste réagit aux manœuvres."],
+  ["four", "Four de résistance", "Un échantillon au feu : les critères R, E et I tombent chacun à leur tour."],
   ["permis", "Permis de feu", "Mesures avant, pendant et après des travaux par points chauds."],
   ["crise", "PC de crise", "Trois incidents au moins, priorités et main courante du SSIAP 2."],
   ["peda", "Séquence pédagogique", "Préparer 15 minutes, puis tenir le temps de l’oral SSIAP 2."],
@@ -69,6 +70,8 @@ function renderTabs() {
 }
 
 function render() {
+  const scroller = view.querySelector(".poste-scroll");
+  const scrollLeft = scroller ? scroller.scrollLeft : 0;
   renderTabs();
   const draw = {
     accueil: renderHome,
@@ -80,6 +83,8 @@ function render() {
     fiches: renderSheets,
   }[state.tab];
   draw();
+  const nextScroller = view.querySelector(".poste-scroll");
+  if (nextScroller) nextScroller.scrollLeft = scrollLeft;
 }
 
 function renderHome() {
@@ -98,7 +103,7 @@ function renderHome() {
     <div class="grid">
       <article class="card"><h3>Projeter un cours</h3><p>Chaque séquence a un objectif, un déroulé, un tableau, les erreurs fréquentes et des questions orales.</p></article>
       <article class="card"><h3>Faire travailler</h3><p>QCM avec correction, examen chronométré, classement, extincteurs, message d’alerte.</p></article>
-      <article class="card"><h3>Simuler le poste</h3><p>Tableau SSI, ronde avec sinistre, sprinkleur, permis de feu, PC de crise.</p></article>
+      <article class="card"><h3>Simuler le poste</h3><p>Tableau SSI, poste sous eau avec vannes et cloche, four de résistance, ronde, permis de feu, PC de crise.</p></article>
       <article class="card"><h3>Préparer l’épreuve</h3><p>SSIAP 1 : ${counts[0]} questions. SSIAP 2 : ${counts[1]}. SSIAP 3 : ${counts[2]}. Séquence orale et notice.</p></article>
     </div>
     <h2>Derniers résultats</h2>
@@ -232,6 +237,7 @@ function renderAteliers() {
     extincteur: renderExtinct,
     classement: renderClassement,
     sprinkleur: renderSprinkler,
+    four: renderFour,
     permis: renderPermis,
     crise: renderCrise,
     peda: renderPeda,
@@ -264,21 +270,11 @@ function renderSsi() {
   const alarm = s.zones.some((z) => z.alarm);
   view.innerHTML = `
     ${backAteliers()}
-    <h2>Simulateur de tableau SSI</h2>
-    <p class="muted">Cliquez une zone pour déclencher une alarme. Acquittez, levez le doute, puis commandez la mise en sécurité seulement si le feu est confirmé. Un réarmement trop tôt est refusé.</p>
+    <h2>Tableau SSI</h2>
+    <p class="muted">Face avant pédagogique. Une zone passe en alarme, l’afficheur change, l’acquit coupe la conduite à tenir, la mise en sécurité ferme la porte seulement après un feu confirmé.</p>
     <div class="ssi">
       <div>
-        <div class="zones">
-          ${s.zones.map((z, i) => `<button type="button" class="zone ${z.alarm ? "alarm" : ""} ${z.fault ? "fault" : ""}" data-zone="${i}"><strong>${esc(z.name)}</strong><br>${z.alarm ? "Alarme feu" : z.fault ? "Dérangement" : "Normal"}</button>`).join("")}
-        </div>
-        <div class="row">
-          <button type="button" class="ghost" id="fault">Dérangement archives</button>
-          <button type="button" class="primary" id="ack">Acquitter</button>
-          <button type="button" class="ghost" id="doubtYes">Levée de doute : feu confirmé</button>
-          <button type="button" class="ghost" id="doubtNo">Levée de doute : alarme infirmée</button>
-          <button type="button" class="ghost" id="secure">Mise en sécurité</button>
-          <button type="button" class="ghost" id="resetSsi">Réarmer</button>
-        </div>
+        ${window.EssorSsiFace.html(s)}
       </div>
       <aside class="panel">
         <p><span class="lamp ${alarm ? "on" : ""}"></span>Alarme feu</p>
@@ -412,34 +408,11 @@ function renderClassement() {
 }
 
 function renderSprinkler() {
-  view.innerHTML = `
-    ${backAteliers()}
-    <h2>Poste sprinkleur, lecture de principe</h2>
-    <p class="muted">Repérez l’état du poste. Une vanne fermée ou une source indisponible doit être signalée. Ce schéma n’est pas une notice constructeur.</p>
-    <div class="grid">
-      <article class="card"><h3>Source A</h3><p id="srcA">Disponible</p><button type="button" class="ghost" data-sp="a">Basculer</button></article>
-      <article class="card"><h3>Source B</h3><p id="srcB">Disponible</p><button type="button" class="ghost" data-sp="b">Basculer</button></article>
-      <article class="card"><h3>Vanne de barrage</h3><p id="valve">Ouverte</p><button type="button" class="ghost" data-sp="v">Basculer</button></article>
-      <article class="card"><h3>Pompe</h3><p id="pump">À l’arrêt, prête</p><button type="button" class="ghost" data-sp="p">Simuler un départ</button></article>
-    </div>
-    <p class="panel" id="spOut">Poste en configuration de veille.</p>
-  `;
-  const st = { a: true, b: true, v: true, p: false };
-  view.querySelectorAll("[data-sp]").forEach((btn) => {
-    btn.onclick = () => {
-      const k = btn.dataset.sp;
-      st[k] = !st[k];
-      document.getElementById("srcA").textContent = st.a ? "Disponible" : "Indisponible";
-      document.getElementById("srcB").textContent = st.b ? "Disponible" : "Indisponible";
-      document.getElementById("valve").textContent = st.v ? "Ouverte" : "Fermée";
-      document.getElementById("pump").textContent = st.p ? "En marche" : "À l’arrêt, prête";
-      const alerts = [];
-      if (!st.v) alerts.push("Vanne de barrage fermée : le réseau n’est plus alimenté.");
-      if (!st.a && !st.b) alerts.push("Aucune source disponible.");
-      if (st.p) alerts.push("Départ pompe : vérifier la cause avant tout réarmement.");
-      document.getElementById("spOut").textContent = alerts.join(" ") || "Poste en configuration de veille.";
-    };
-  });
+  view.innerHTML = window.EssorPoste.html();
+}
+
+function renderFour() {
+  view.innerHTML = window.EssorFour.html();
 }
 
 function renderPermis() {
@@ -631,6 +604,14 @@ function later(fn) {
 }
 
 document.body.addEventListener("click", (event) => {
+  if (state.atelier === "sprinkleur" && window.EssorPoste.click(event.target)) {
+    render();
+    return;
+  }
+  if (state.atelier === "four" && window.EssorFour.click(event.target)) {
+    render();
+    return;
+  }
   const tab = event.target.closest("[data-tab]");
   if (tab) {
     state.tab = tab.dataset.tab;
@@ -936,6 +917,7 @@ setInterval(() => {
       clock.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     }
   }
+  if (window.EssorFour) window.EssorFour.tick();
   if (state.atelier === "notice" && state.noticeEnds) {
     const clock = document.getElementById("noticeClock");
     if (clock) {
