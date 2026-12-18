@@ -32,7 +32,8 @@ const ATELIERS = [
   ["alerte", "Message d’alerte", "Composer l’appel des secours à partir d’une situation."],
   ["extincteur", "Choix d’extincteur", "Associer un feu naissant au moyen adapté."],
   ["classement", "Classement", "Type selon l’activité, catégorie selon l’effectif."],
-  ["sprinkleur", "Poste sous eau", "Tuyaux, volants, manomètres, cloche et têtes : le poste réagit aux manœuvres."],
+  ["sprinkleur", "Extinction automatique", "Sources A et B, poste sous eau, têtes et scénarios de manœuvre des vannes."],
+  ["ria", "Robinet d’incendie armé", "Ronde, pression, tuyau, robinet et lance : le RIA se contrôle et se met en œuvre."],
   ["four", "Four de résistance", "Un échantillon au feu : les critères R, E et I tombent chacun à leur tour."],
   ["permis", "Permis de feu", "Mesures avant, pendant et après des travaux par points chauds."],
   ["crise", "PC de crise", "Trois incidents au moins, priorités et main courante du SSIAP 2."],
@@ -237,6 +238,7 @@ function renderAteliers() {
     extincteur: renderExtinct,
     classement: renderClassement,
     sprinkleur: renderSprinkler,
+    ria: renderRia,
     four: renderFour,
     permis: renderPermis,
     crise: renderCrise,
@@ -410,6 +412,10 @@ function renderClassement() {
 function renderSprinkler() {
   view.innerHTML = window.EssorPoste.html();
   window.EssorPoste.after();
+}
+
+function renderRia() {
+  view.innerHTML = window.EssorRia.html();
 }
 
 function renderFour() {
@@ -594,6 +600,8 @@ function renderSheets() {
       <article class="card"><h3>Alarme SSI</h3><p>Lire la zone, acquitter, lever le doute, appliquer la consigne, réarmer, écrire.</p></article>
       <article class="card"><h3>Seuils d’examen</h3><p>SSIAP 1 : 30 questions, 30 min, ronde 15 min. SSIAP 2 : 40 questions, 40 min, oral 15 min, PC 20 min. SSIAP 3 : 40 questions, notice 2 h 30, oral 15 min. Écrit sous 12/20 : pas de validation dans les conditions du référentiel.</p></article>
       <article class="card"><h3>Catégories SSI</h3><p>A : détection automatique et mise en sécurité centralisée. B : déclencheurs manuels et CMSI. E : alarme la plus simple.</p></article>
+      <article class="card"><h3>Sources de sprinkleur</h3><p>Article MS 28. Source A : cinq têtes les plus défavorisées, 30 minutes. Source B : débit maximal, 90 minutes en HH, 60 en OH, 30 en LH. Les deux pompes ne sont pas indisponibles ensemble.</p></article>
+      <article class="card"><h3>RIA</h3><p>Articles MS 14 à MS 17. DN 19/6, 25/8 ou 33/12. Numérotation unique. Surface atteinte. 2,5 bar au moins au RIA le plus défavorisé. Coffret signalé, non condamné.</p></article>
     </div>
     <h3>Glossaire</h3>
     <ul>${DATA.glossary.map(([k, v]) => `<li><strong>${esc(k)}</strong> · ${esc(v)}</li>`).join("")}</ul>
@@ -608,6 +616,10 @@ document.body.addEventListener("click", (event) => {
   if (state.atelier === "sprinkleur" && window.EssorPoste.click(event.target)) {
     render();
     window.EssorPoste.after();
+    return;
+  }
+  if (state.atelier === "ria" && window.EssorRia.click(event.target)) {
+    render();
     return;
   }
   if (state.atelier === "four" && window.EssorFour.click(event.target)) {

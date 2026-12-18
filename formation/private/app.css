@@ -205,8 +205,13 @@ main:has(.station-svg) { max-width: 96rem; }
 .station-svg .spray { fill: none; stroke: #1f7a96; stroke-width: 3; stroke-linecap: round; }
 .station-svg .water { transition: y .4s ease, height .4s ease; }
 .scroll-hint { display: none; }
+.scenario-list { margin: .6rem 0; }
+.regle { background: #fff; border: 1px solid #d6cbb8; border-radius: 8px; padding: .7rem .8rem; margin: .8rem 0; color: #1c1915; }
+.regle p { margin: .35rem 0; line-height: 1.45; }
+.steps li.done { color: #166534; }
 @media (max-width: 900px) {
   .poste-board { grid-template-columns: 1fr; }
   .station-svg { min-width: 680px; }
+  .station-svg.sources-svg, .station-svg.ria-svg { min-width: 0; }
   .scroll-hint { display: block; }
 }
