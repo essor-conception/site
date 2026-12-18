@@ -152,11 +152,11 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "POST" && url.pathname === "/login") {
     if (!sameSite(req)) {
-      send(res, 403, "Origine refusée");
+      send(res, 302, "", { Location: "/login?erreur=origine" });
       return;
     }
     if (tooMany(req)) {
-      send(res, 429, "Trop de tentatives. Réessayez plus tard.");
+      send(res, 302, "", { Location: "/login?erreur=bloque" });
       return;
     }
     if (!readSecret()) {

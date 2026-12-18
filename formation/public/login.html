@@ -20,8 +20,16 @@
     <p class="note">Outil pédagogique. Il ne remplace pas la formation réglementaire ni l’examen.</p>
   </main>
   <script>
-    if (new URLSearchParams(location.search).get("erreur")) {
-      document.getElementById("error").hidden = false;
+    const erreur = new URLSearchParams(location.search).get("erreur");
+    const messages = {
+      "1": "Mot de passe incorrect.",
+      bloque: "Trop de tentatives. Réessayez dans un quart d’heure.",
+      origine: "La connexion a été refusée. Rouvrez la page et réessayez.",
+    };
+    if (messages[erreur]) {
+      const box = document.getElementById("error");
+      box.hidden = false;
+      box.textContent = messages[erreur];
     }
   </script>
 </body>
