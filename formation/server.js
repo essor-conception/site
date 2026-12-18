@@ -103,12 +103,7 @@ function sameSite(req) {
   const site = req.headers["sec-fetch-site"];
   if (site) return site === "same-origin" || site === "none";
   const origin = req.headers.origin;
-  if (!origin) return false;
-  try {
-    return new URL(origin).host === req.headers.host;
-  } catch {
-    return false;
-  }
+  return Boolean(origin) && origin !== "null";
 }
 
 function safeFile(base, rel) {
@@ -127,7 +122,9 @@ function publicSiteFile(pathname) {
   if (rel.includes("\0") || rel.includes("\\")) return null;
   if (rel === "/") rel = "/index.html";
   if (!PUBLIC_PAGES.has(rel) && !rel.startsWith("/assets/")) return null;
-  return safeFile(SITE, rel.slice(1));
+  const file = safeFile(SITE, rel.slice(1));
+  if (!file || !fs.existsSync(file)) return null;
+  return file;
 }
 
 function formationAlias(pathname) {
@@ -185,6 +182,15 @@ const server = http.createServer(async (req, res) => {
       serveFile(res, siteFile);
       return;
     }
+  }
+
+  if (req.method === "GET" && url.pathname === "/") {
+    if (sessionOk(req)) {
+      send(res, 302, "", { Location: "/app" });
+      return;
+    }
+    serveFile(res, path.join(PUBLIC, "login.html"));
+    return;
   }
 
   if (req.method === "POST" && url.pathname === "/login") {
