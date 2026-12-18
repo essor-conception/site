@@ -17,7 +17,7 @@ const attempts = new Map();
 function readSecret() {
   const fromEnv = (process.env.ADMIN_PASSWORD || "").trim();
   if (fromEnv) return fromEnv;
-  if (!published) return "formation-locale";
+  if (!published) return (process.env.LOCAL_PREVIEW_PASSWORD || "").trim();
   return "";
 }
 
@@ -52,7 +52,13 @@ function cookies(req) {
   for (const part of (req.headers.cookie || "").split(";")) {
     const idx = part.indexOf("=");
     if (idx === -1) continue;
-    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    const name = part.slice(0, idx).trim();
+    const raw = part.slice(idx + 1).trim();
+    try {
+      out[name] = decodeURIComponent(raw);
+    } catch {
+      continue;
+    }
   }
   return out;
 }
@@ -112,6 +118,23 @@ function safeFile(base, rel) {
   return target;
 }
 
+function insideDir(base, file) {
+  const root = path.resolve(base);
+  const target = path.resolve(file);
+  return target === root || target.startsWith(root + path.sep);
+}
+
+function existingFile(base, rel) {
+  const file = safeFile(base, rel);
+  if (!file || !insideDir(base, file)) return null;
+  try {
+    if (!fs.statSync(file).isFile()) return null;
+  } catch {
+    return null;
+  }
+  return file;
+}
+
 function publicSiteFile(pathname) {
   let rel;
   try {
@@ -119,12 +142,13 @@ function publicSiteFile(pathname) {
   } catch {
     return null;
   }
-  if (rel.includes("\0") || rel.includes("\\")) return null;
+  if (!rel.startsWith("/") || rel.includes("\0") || rel.includes("\\") || rel.includes("..")) return null;
   if (rel === "/") rel = "/index.html";
-  if (!PUBLIC_PAGES.has(rel) && !rel.startsWith("/assets/")) return null;
-  const file = safeFile(SITE, rel.slice(1));
-  if (!file || !fs.existsSync(file)) return null;
-  return file;
+  if (PUBLIC_PAGES.has(rel)) return existingFile(SITE, rel.slice(1));
+  if (!rel.startsWith("/assets/")) return null;
+  const name = rel.slice("/assets/".length);
+  if (!name || name.includes("/") || name.includes("..")) return null;
+  return existingFile(path.join(SITE, "assets"), name);
 }
 
 function formationAlias(pathname) {
@@ -155,6 +179,14 @@ function serveFile(res, file) {
 }
 
 const server = http.createServer(async (req, res) => {
+  try {
+    await handle(req, res);
+  } catch {
+    if (!res.headersSent) send(res, 400, "Demande invalide");
+  }
+});
+
+async function handle(req, res) {
   const url = new URL(req.url, "http://localhost");
 
   if (req.method === "GET" && url.pathname === "/login.css") {
@@ -254,7 +286,18 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && url.pathname.startsWith("/app/")) {
-    const file = safeFile(PRIVATE, url.pathname.slice("/app/".length));
+    let rel;
+    try {
+      rel = decodeURIComponent(url.pathname.slice("/app/".length));
+    } catch {
+      send(res, 400, "Chemin refusé");
+      return;
+    }
+    if (!rel || rel.includes("\0") || rel.includes("\\") || rel.includes("..") || rel.includes("/")) {
+      send(res, 400, "Chemin refusé");
+      return;
+    }
+    const file = existingFile(PRIVATE, rel);
     if (!file) {
       send(res, 400, "Chemin refusé");
       return;
@@ -264,7 +307,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   send(res, 404, "Introuvable");
-});
+}
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`formation listening on ${PORT}`);
